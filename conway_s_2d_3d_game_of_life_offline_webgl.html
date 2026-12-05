@@ -1,0 +1,2422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Conway's Game of Life — 2D & 3D WebGL Engine</title>
+  <style>
+    /* Self-contained reset and utility styles for 100% offline execution */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: #090d16;
+      color: #f8fafc;
+      overflow: hidden;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .font-mono-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    /* Layout & Canvas Container */
+    #canvas-container {
+      position: relative;
+      flex: 1 1 0%;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+
+    canvas.panning { cursor: grabbing !important; }
+    canvas.hidden { display: none !important; }
+
+    /* Custom Range Slider Styling */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      background: #1e293b;
+      height: 6px;
+      border-radius: 999px;
+      border: 1px solid #334155;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      margin-top: -6px;
+      background-color: #10b981;
+      height: 16px;
+      width: 16px;
+      border-radius: 50%;
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.6);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+      background-color: #34d399;
+    }
+    input[type="number"] {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 0.5rem;
+      padding: 0.25rem 0.5rem;
+      font-size: 0.875rem;
+      outline: none;
+      width: 4.5rem;
+    }
+    input[type="number"]:focus {
+      border-color: #10b981;
+    }
+
+    /* Glassmorphism panels */
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(51, 65, 85, 0.65);
+      box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.6);
+    }
+
+    /* Buttons */
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      outline: none;
+    }
+    .btn-control { transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1); }
+    .btn-control:active { transform: scale(0.95); }
+
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+
+    /* Top Header */
+    .top-header {
+      position: fixed;
+      top: 0.75rem;
+      left: 0.75rem;
+      right: 0.75rem;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      pointer-events: none;
+    }
+
+    .brand-card {
+      border-radius: 1rem;
+      padding: 0.5rem 0.875rem;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      pointer-events: auto;
+    }
+    .status-dot {
+      width: 0.75rem;
+      height: 0.75rem;
+      border-radius: 9999px;
+      background-color: #34d399;
+      box-shadow: 0 0 12px #34d399;
+      animation: pulseGlow 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+      flex-shrink: 0;
+    }
+    .brand-title {
+      font-size: 0.875rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: #f1f5f9;
+      line-height: 1.25;
+    }
+    .brand-subtitle {
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    /* 2D / 3D Switcher */
+    .dim-toggle {
+      display: flex;
+      background: rgba(30, 41, 59, 0.9);
+      border-radius: 0.75rem;
+      padding: 0.2rem;
+      border: 1px solid #334155;
+      margin-left: 0.25rem;
+    }
+    .dim-btn {
+      padding: 0.25rem 0.6rem;
+      border-radius: 0.55rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: #94a3b8;
+      background: transparent;
+      transition: all 0.15s;
+    }
+    .dim-btn.active {
+      background: #10b981;
+      color: #064e3b;
+      box-shadow: 0 2px 8px rgba(16, 185, 129, 0.4);
+    }
+
+    .telemetry-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      pointer-events: auto;
+    }
+    .telemetry-card {
+      border-radius: 1rem;
+      padding: 0.45rem 0.875rem;
+      display: flex;
+      align-items: center;
+      gap: 0.875rem;
+      font-size: 0.75rem;
+    }
+    .stat-col { display: flex; flex-direction: column; }
+    .stat-label { font-size: 10px; text-transform: uppercase; color: #94a3b8; font-weight: 600; }
+    .stat-val-emerald { font-weight: 700; color: #34d399; font-size: 0.85rem; }
+    .stat-val-sky { font-weight: 700; color: #38bdf8; font-size: 0.85rem; }
+    .stat-val-slate { font-weight: 600; color: #e2e8f0; font-size: 0.85rem; }
+    
+    .divider-v { height: 1.5rem; width: 1px; background-color: #334155; }
+    .zoom-stat-wrapper, .zoom-divider { display: none; }
+
+    .preset-card {
+      border-radius: 1rem;
+      padding: 0.45rem 0.65rem;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .preset-select, .rule-input {
+      font-family: inherit;
+      background-color: rgba(30, 41, 59, 0.9);
+      color: #e2e8f0;
+      font-size: 0.75rem;
+      border-radius: 0.75rem;
+      padding: 0.35rem 0.55rem;
+      border: 1px solid #334155;
+      outline: none;
+    }
+    .rule-input { width: 7.5rem; text-transform: uppercase; font-family: monospace; color:#34d399; font-weight:600;}
+    .preset-select:focus, .rule-input:focus { border-color: #10b981; }
+    .btn-apply-rule {
+      background-color: rgba(16, 185, 129, 0.2);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      border-radius: 0.75rem;
+      padding: 0.35rem 0.6rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .btn-apply-rule:hover { background-color: rgba(16, 185, 129, 0.35); }
+
+    /* Right Floating Controls */
+    .side-controls {
+      position: fixed;
+      right: 0.75rem;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      padding: 0.5rem;
+      border-radius: 1rem;
+    }
+    .icon-btn {
+      width: 2.5rem;
+      height: 2.5rem;
+      border-radius: 0.75rem;
+      background-color: rgba(30, 41, 59, 0.9);
+      color: #e2e8f0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(51, 65, 85, 0.8);
+      position: relative;
+    }
+    .icon-btn:hover { background-color: #334155; }
+    .icon-btn.tool-active {
+      background-color: #059669;
+      color: #ffffff;
+      border-color: #34d399;
+    }
+    .icon-btn.tool-active:hover { background-color: #10b981; }
+    .divider-h { width: 100%; height: 1px; background-color: rgba(51, 65, 85, 0.8); margin: 0.125rem 0; }
+
+    /* Bottom Control Dock */
+    .bottom-dock {
+      position: fixed;
+      bottom: 0.75rem;
+      left: 0.75rem;
+      right: 0.75rem;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      pointer-events: none;
+    }
+    .dock-panel {
+      border-radius: 1rem;
+      padding: 0.55rem 0.75rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      max-width: 60rem;
+      width: 100%;
+      pointer-events: auto;
+    }
+    .btn-group { display: flex; align-items: center; gap: 0.4rem; }
+    .action-btn {
+      padding: 0.55rem 0.8rem;
+      border-radius: 0.75rem;
+      font-size: 0.75rem;
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .btn-play {
+      background-color: #059669; color: #ffffff; font-weight: 600;
+      box-shadow: 0 10px 15px -3px rgba(2, 44, 34, 0.5);
+    }
+    .btn-play:hover { background-color: #10b981; }
+    .btn-play.is-playing { background-color: #d97706; }
+    .btn-play.is-playing:hover { background-color: #f59e0b; }
+    .btn-step { background-color: #1e293b; color: #f1f5f9; font-weight: 500; border: 1px solid #334155; }
+    .btn-step:hover { background-color: #334155; }
+    .btn-random { background-color: rgba(79, 70, 229, 0.9); color: #ffffff; font-weight: 500; }
+    .btn-random:hover { background-color: #6366f1; }
+    .btn-clear { background-color: rgba(225, 29, 72, 0.2); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.3); font-weight: 500; }
+    .btn-clear:hover { background-color: rgba(225, 29, 72, 0.35); }
+    .btn-spectate { background-color: rgba(14, 165, 233, 0.25); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.4); font-weight: 600; }
+    .btn-spectate:hover { background-color: rgba(14, 165, 233, 0.4); }
+
+    .speed-box {
+      display: flex; align-items: center; justify-content: space-between; gap: 0.6rem;
+      background-color: rgba(15, 23, 42, 0.7); padding: 0.35rem 0.75rem;
+      border-radius: 0.75rem; border: 1px solid #1e293b; width: 100%;
+    }
+    .speed-label { font-size: 0.75rem; font-weight: 500; color: #cbd5e1; }
+    .speed-slider { width: 6.5rem; }
+    .speed-val { font-size: 0.75rem; font-weight: 600; color: #34d399; width: 4.25rem; text-align: right; }
+
+    .helper-hint {
+      margin-top: 0.35rem; font-size: 11px; color: rgba(148, 163, 184, 0.95);
+      background-color: rgba(2, 6, 23, 0.8); padding: 0.2rem 0.85rem;
+      border-radius: 9999px; backdrop-filter: blur(4px); text-align: center;
+    }
+
+    /* 3D Crosshair */
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 18px;
+      height: 18px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 15;
+    }
+    #crosshair::before, #crosshair::after {
+      content: '';
+      position: absolute;
+      background: rgba(255, 255, 255, 0.85);
+      box-shadow: 0 0 3px rgba(0, 0, 0, 0.9);
+    }
+    #crosshair::before { top: 8px; left: 0; width: 18px; height: 2px; }
+    #crosshair::after { left: 8px; top: 0; width: 2px; height: 18px; }
+
+    /* Mobile & Touch 3D Controls */
+    #mobile3DControls {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 18;
+    }
+    #joystickZone {
+      position: absolute;
+      bottom: 8.75rem;
+      left: 1rem;
+      width: 110px;
+      height: 110px;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.65);
+      border: 2px solid rgba(56, 189, 248, 0.55);
+      backdrop-filter: blur(6px);
+      pointer-events: auto;
+      touch-action: none;
+      z-index: 25;
+    }
+    #joystickKnob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 44px;
+      height: 44px;
+      margin-top: -22px;
+      margin-left: -22px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #34d399, #059669);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+      pointer-events: none;
+    }
+    #rightLookZone {
+      position: absolute;
+      top: 4.5rem;
+      right: 0;
+      width: 50vw;
+      bottom: 8.5rem;
+      pointer-events: auto;
+      touch-action: none;
+      z-index: 18;
+    }
+    .mobile-action-cluster {
+      position: absolute;
+      bottom: 8.75rem;
+      right: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      pointer-events: auto;
+      z-index: 25;
+    }
+    .mobile-block-row {
+      display: flex;
+      gap: 0.4rem;
+      justify-content: flex-end;
+    }
+    .mob-btn {
+      padding: 0.65rem 0.8rem;
+      border-radius: 0.85rem;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(51, 65, 85, 0.9);
+      color: #f8fafc;
+      font-size: 0.75rem;
+      font-weight: 700;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+      touch-action: none;
+    }
+    .mob-btn:active { transform: scale(0.92); background: #1e293b; }
+    .mob-btn-mine { border-color: rgba(244, 63, 94, 0.75); color: #fda4af; }
+    .mob-btn-place { border-color: rgba(16, 185, 129, 0.75); color: #6ee7b7; }
+    .mob-btn-self { border-color: rgba(56, 189, 248, 0.75); color: #7dd3fc; }
+
+    @media (min-width: 640px) {
+      #joystickZone { bottom: 6.25rem; left: 1.25rem; }
+      .mobile-action-cluster { bottom: 6.25rem; right: 1.25rem; }
+      #rightLookZone { bottom: 6rem; }
+    }
+
+    /* Modal Styling */
+    .modal-overlay {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(2, 6, 23, 0.8); z-index: 50;
+      display: flex; align-items: center; justify-content: center;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s;
+    }
+    .modal-overlay.active { opacity: 1; pointer-events: auto; }
+    .modal-content {
+      background: #0f172a; border: 1px solid #334155; border-radius: 1rem;
+      padding: 1.5rem; width: 23rem; max-width: 92vw;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    }
+    .modal-header { font-size: 1.125rem; font-weight: 700; color: #f1f5f9; margin-bottom: 1rem; }
+    .modal-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
+    .modal-label { font-size: 0.85rem; color: #94a3b8; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.25rem; }
+    .btn-modal { padding: 0.5rem 1rem; border-radius: 0.5rem; font-size: 0.85rem; font-weight: 600; }
+    .btn-modal-cancel { background: transparent; color: #94a3b8; border: 1px solid #334155; }
+    .btn-modal-primary { background: #10b981; color: #fff; }
+    
+    /* Toast Notification */
+    .toast-box {
+      position: fixed; top: 5.2rem; left: 50%; transform: translateX(-50%);
+      z-index: 60; padding: 0.5rem 1rem; border-radius: 9999px;
+      font-size: 0.825rem; font-weight: 500; color: #6ee7b7;
+      border-color: rgba(16, 185, 129, 0.4); opacity: 0;
+      pointer-events: none; transition: opacity 0.3s ease;
+      white-space: nowrap;
+    }
+    .toast-box.visible { opacity: 1; }
+    
+    /* SVG Icons */
+    .icon-sm { width: 1rem; height: 1rem; flex-shrink: 0; }
+    .icon-md { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }
+    .text-sky { color: #38bdf8; } .text-amber { color: #fbbf24; }
+    .hidden { display: none !important; }
+
+    /* Responsive */
+    @media (min-width: 640px) {
+      .brand-title { font-size: 0.95rem; }
+      .zoom-stat-wrapper { display: flex; }
+      .zoom-divider { display: block; }
+      .rule-input { font-size: 0.825rem; width: 8.5rem; }
+      .dock-panel { padding: 0.65rem 1.15rem; gap: 0.85rem; }
+      .speed-box { width: auto; justify-content: flex-start; }
+      .speed-slider { width: 7.5rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="canvas-container">
+    <canvas id="lifeCanvas2D"></canvas>
+    <canvas id="lifeCanvas3D" class="hidden"></canvas>
+  </div>
+
+  <!-- 3D Center Crosshair -->
+  <div id="crosshair" class="hidden"></div>
+
+  <!-- 3D Mobile & Touch Controls (Joystick + Right-Side Look + Block Actions) -->
+  <div id="mobile3DControls" class="hidden">
+    <div id="rightLookZone" title="Drag to Look Around"></div>
+    <div id="joystickZone" title="Move / Strafe">
+      <div id="joystickKnob"></div>
+    </div>
+    <div class="mobile-action-cluster">
+      <div class="mobile-block-row">
+        <button id="mobMineBtn" class="mob-btn mob-btn-mine">Mine</button>
+        <button id="mobPlaceBtn" class="mob-btn mob-btn-place">Place</button>
+        <button id="mobSelfBtn" class="mob-btn mob-btn-self">At Me</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Header -->
+  <header class="top-header">
+    <div class="glass-panel brand-card">
+      <div class="status-dot"></div>
+      <div>
+        <h1 class="brand-title">Conway’s Game of Life</h1>
+        <p id="activeRuleBadge" class="brand-subtitle font-mono-code">70 × 70 Grid · B3/S23</p>
+      </div>
+      <div class="dim-toggle">
+        <button id="mode2DBtn" class="dim-btn active">2D</button>
+        <button id="mode3DBtn" class="dim-btn">3D</button>
+      </div>
+    </div>
+
+    <div class="telemetry-group">
+      <div class="glass-panel telemetry-card">
+        <div class="stat-col">
+          <span class="stat-label">Generation</span>
+          <span id="genCount" class="font-mono-code stat-val-emerald">0</span>
+        </div>
+        <div class="divider-v"></div>
+        <div class="stat-col">
+          <span class="stat-label">Alive</span>
+          <span id="aliveCount" class="font-mono-code stat-val-sky">0</span>
+        </div>
+        <div class="divider-v zoom-divider"></div>
+        <div class="stat-col zoom-stat-wrapper">
+          <span id="zoomOrPosLabel" class="stat-label">Zoom</span>
+          <span id="zoomDisplay" class="font-mono-code stat-val-slate">100%</span>
+        </div>
+      </div>
+
+      <!-- Rulestring Controls -->
+      <div class="glass-panel preset-card">
+        <select id="rulePresetSelect" class="preset-select"></select>
+        <input id="ruleInput" type="text" value="B3/S23" placeholder="B3/S23" class="rule-input" />
+        <button id="applyRuleBtn" class="btn-control btn-apply-rule">Set</button>
+      </div>
+
+      <!-- Pattern Presets -->
+      <div class="glass-panel preset-card">
+        <select id="presetSelect" class="preset-select"></select>
+      </div>
+    </div>
+  </header>
+
+  <!-- Side Controls (Camera & Tools) -->
+  <div class="glass-panel side-controls">
+    <!-- 2D Specific Tools -->
+    <button id="drawModeBtn" title="Draw Tool" class="btn-control icon-btn tool-active mode-2d-only">
+      <svg class="icon-md" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+      </svg>
+    </button>
+    <button id="panModeBtn" title="Pan Tool" class="btn-control icon-btn mode-2d-only">
+      <svg class="icon-md" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M7 11.5V14m0-2.5v-6a1.5 1.5 0 113 0m-3 6a1.5 1.5 0 00-3 0v2a7.5 7.5 0 0015 0v-5a1.5 1.5 0 00-3 0m-6-3V11m0-5.5v-1a1.5 1.5 0 013 0v1m0 0V11m0-5.5a1.5 1.5 0 013 0v3m0 0V11" />
+      </svg>
+    </button>
+    <div class="divider-h mode-2d-only"></div>
+    <button id="zoomInBtn" title="Zoom In (+)" class="btn-control icon-btn mode-2d-only">
+      <svg class="icon-md" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
+    </button>
+    <button id="zoomOutBtn" title="Zoom Out (-)" class="btn-control icon-btn mode-2d-only">
+      <svg class="icon-md" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 12H4" /></svg>
+    </button>
+
+    <!-- 3D Specific Tools -->
+    <button id="toggleTouchPadBtn" title="Toggle On-Screen Flight & Block Controls" class="btn-control icon-btn mode-3d-only hidden">
+      <svg class="icon-md" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122" />
+      </svg>
+    </button>
+    <button id="flyUpSideBtn" title="Fly Up (Space / R)" class="btn-control icon-btn mode-3d-only hidden">
+      <svg class="icon-md" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
+      </svg>
+    </button>
+    <button id="flyDownSideBtn" title="Fly Down (Shift / C / F)" class="btn-control icon-btn mode-3d-only hidden">
+      <svg class="icon-md" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+      </svg>
+    </button>
+    <div class="divider-h mode-3d-only hidden"></div>
+    <button id="sideMineBtn" title="Mine Targeted Voxel (Left-Click)" class="btn-control icon-btn mode-3d-only hidden" style="color:#fda4af; border-color:rgba(244,63,94,0.45);">
+      <svg class="icon-md" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M20 12H4" />
+      </svg>
+    </button>
+    <button id="sidePlaceBtn" title="Place Voxel on Face (Right-Click)" class="btn-control icon-btn mode-3d-only hidden" style="color:#6ee7b7; border-color:rgba(16,185,129,0.45);">
+      <svg class="icon-md" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+      </svg>
+    </button>
+    <button id="toggleSelfCellBtn" title="Toggle Voxel at Your Position (E)" class="btn-control icon-btn mode-3d-only hidden">
+      <svg class="icon-md" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+      </svg>
+    </button>
+
+    <!-- Shared Camera Reset & Settings -->
+    <button id="resetViewBtn" title="Reset Camera" class="btn-control icon-btn">
+      <svg class="icon-md" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" /></svg>
+    </button>
+    <div class="divider-h"></div>
+    <button id="settingsBtn" title="Grid & Engine Settings" class="btn-control icon-btn">
+      <svg class="icon-md" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+      </svg>
+    </button>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-overlay">
+    <div class="modal-content">
+      <div id="modalHeader" class="modal-header">Grid & Engine Settings</div>
+      <div class="modal-row">
+        <span class="modal-label">Grid Width (X / Cols)</span>
+        <input type="number" id="cfgCols" value="70" min="6" max="500">
+      </div>
+      <div class="modal-row">
+        <span class="modal-label">Grid Height (Y / Rows)</span>
+        <input type="number" id="cfgRows" value="70" min="6" max="500">
+      </div>
+      <div class="modal-row hidden" id="cfgDepthRow">
+        <span class="modal-label">Grid Depth (Z Layers)</span>
+        <input type="number" id="cfgDepth" value="24" min="6" max="64">
+      </div>
+      <div class="modal-row">
+        <span class="modal-label">Randomizer Density (%)</span>
+        <input type="number" id="cfgDensity" value="30" min="1" max="99">
+      </div>
+      <div class="modal-actions">
+        <button id="cancelSettingsBtn" class="btn-control btn-modal btn-modal-cancel">Cancel</button>
+        <button id="applySettingsBtn" class="btn-control btn-modal btn-modal-primary">Apply & Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Control Dock -->
+  <footer class="bottom-dock">
+    <div class="glass-panel dock-panel">
+      <!-- Playback -->
+      <div class="btn-group">
+        <button id="playPauseBtn" class="btn-control action-btn btn-play">
+          <svg id="playIcon" class="icon-sm" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
+          <svg id="pauseIcon" class="icon-sm hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" /></svg>
+          <span id="playPauseText">Auto-Play</span>
+        </button>
+        <button id="stepBtn" class="btn-control action-btn btn-step">
+          <svg class="icon-sm text-sky" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" /></svg>
+          <span>Step</span>
+        </button>
+        <button id="spectateBtn" class="btn-control action-btn btn-spectate mode-3d-only hidden">
+          <svg class="icon-sm" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+          <span>Fly / Edit</span>
+        </button>
+      </div>
+      <div class="divider-v" style="height:1.5rem;"></div>
+      <!-- Grid Actions -->
+      <div class="btn-group">
+        <button id="randomBtn" class="btn-control action-btn btn-random">
+          <svg class="icon-sm" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+          <span>Randomize</span>
+        </button>
+        <button id="clearBtn" class="btn-control action-btn btn-clear">
+          <svg class="icon-sm" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+          <span>Clear</span>
+        </button>
+      </div>
+      <div class="divider-v" style="height:1.5rem;"></div>
+      <!-- Speed -->
+      <div class="speed-box">
+        <div style="display:flex;align-items:center;gap:0.35rem;">
+          <svg class="icon-sm text-amber" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+          <span class="speed-label">Speed:</span>
+        </div>
+        <input id="speedSlider" type="range" min="1" max="60" value="15" class="speed-slider" />
+        <span id="speedValue" class="font-mono-code speed-val">15 gen/s</span>
+      </div>
+    </div>
+    <div id="helperHint" class="helper-hint">
+      Tools: Draw (paint tiles) | Pan (move view)
+    </div>
+  </footer>
+
+  <div id="toastBox" class="glass-panel toast-box">Notification</div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // SHARED STATE & UI REFERENCES
+      // =========================================================================
+      let dimensionMode = '2D'; // '2D' or '3D'
+      let isPlaying = false;
+      let generationsPerSecond = 15;
+      let lastStepTimestamp = 0;
+
+      const container = document.getElementById('canvas-container');
+      const canvas2D = document.getElementById('lifeCanvas2D');
+      const canvas3D = document.getElementById('lifeCanvas3D');
+
+      const ui = {
+        mode2DBtn: document.getElementById('mode2DBtn'),
+        mode3DBtn: document.getElementById('mode3DBtn'),
+        genCount: document.getElementById('genCount'),
+        aliveCount: document.getElementById('aliveCount'),
+        zoomOrPosLabel: document.getElementById('zoomOrPosLabel'),
+        zoomDisplay: document.getElementById('zoomDisplay'),
+        playPauseBtn: document.getElementById('playPauseBtn'),
+        playPauseText: document.getElementById('playPauseText'),
+        playIcon: document.getElementById('playIcon'),
+        pauseIcon: document.getElementById('pauseIcon'),
+        activeRuleBadge: document.getElementById('activeRuleBadge'),
+        toastBox: document.getElementById('toastBox'),
+        drawModeBtn: document.getElementById('drawModeBtn'),
+        panModeBtn: document.getElementById('panModeBtn'),
+        ruleSelect: document.getElementById('rulePresetSelect'),
+        ruleInput: document.getElementById('ruleInput'),
+        presetSelect: document.getElementById('presetSelect'),
+        helperHint: document.getElementById('helperHint'),
+        crosshair: document.getElementById('crosshair'),
+        mobile3DControls: document.getElementById('mobile3DControls'),
+        spectateBtn: document.getElementById('spectateBtn'),
+        toggleTouchPadBtn: document.getElementById('toggleTouchPadBtn'),
+        toggleSelfCellBtn: document.getElementById('toggleSelfCellBtn')
+      };
+
+      let toastTimeout = null;
+      function showToast(msg, duration = 2600) {
+        ui.toastBox.textContent = msg;
+        ui.toastBox.classList.add('visible');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => ui.toastBox.classList.remove('visible'), duration);
+      }
+
+      // =========================================================================
+      // 2D GAME OF LIFE ENGINE
+      // =========================================================================
+      const Engine2D = (() => {
+        let GRID_COLS = 70;
+        let GRID_ROWS = 70;
+        let densityConfig = 0.30;
+
+        const MIN_CELL_SIZE = 3;
+        const MAX_CELL_SIZE = 80;
+        const DEFAULT_CELL_SIZE = 12;
+
+        let prevGrid = new Uint8Array(GRID_COLS * GRID_ROWS);
+        let currentGrid = new Uint8Array(GRID_COLS * GRID_ROWS);
+        let nextGrid = new Uint8Array(GRID_COLS * GRID_ROWS);
+        let generation = 0;
+        let aliveCount = 0;
+        let animStart = 0;
+
+        let birthRules = new Uint8Array([0, 0, 0, 1, 0, 0, 0, 0, 0]);
+        let survivalRules = new Uint8Array([0, 0, 1, 1, 0, 0, 0, 0, 0]);
+        let currentRuleString = 'B3/S23';
+
+        const ctx = canvas2D.getContext('2d', { alpha: false });
+        let dpr = window.devicePixelRatio || 1;
+        let viewportWidth = 0;
+        let viewportHeight = 0;
+        let cellSize = DEFAULT_CELL_SIZE;
+        let offsetX = 0;
+        let offsetY = 0;
+
+        const MODE_DRAW = 0;
+        const MODE_PAN = 1;
+        let currentMode = MODE_DRAW;
+
+        let isPanning = false;
+        let panStartX = 0, panStartY = 0, initialOffsetX = 0, initialOffsetY = 0;
+        let isSpacePressed = false;
+        let isDrawing = false;
+        let drawTargetState = 1;
+        let lastToggledIndex = -1;
+
+        function getIndex(r, c) { return r * GRID_COLS + c; }
+
+        function updateBadge() {
+          if (dimensionMode !== '2D') return;
+          ui.activeRuleBadge.textContent = `2D · ${GRID_COLS} × ${GRID_ROWS} · ${currentRuleString}`;
+        }
+
+        function updateTelemetry() {
+          if (dimensionMode !== '2D') return;
+          ui.genCount.textContent = generation.toLocaleString();
+          ui.aliveCount.textContent = aliveCount.toLocaleString();
+          ui.zoomOrPosLabel.textContent = 'Zoom';
+          ui.zoomDisplay.textContent = `${Math.round((cellSize / DEFAULT_CELL_SIZE) * 100)}%`;
+        }
+
+        function countAliveCells() {
+          let count = 0;
+          for (let i = 0; i < currentGrid.length; i++) count += currentGrid[i];
+          aliveCount = count;
+          return count;
+        }
+
+        function computeNextGrid() {
+          for (let r = 0; r < GRID_ROWS; r++) {
+            const rPrev = r - 1, rNext = r + 1;
+            const hasPrevRow = rPrev >= 0, hasNextRow = rNext < GRID_ROWS;
+            for (let c = 0; c < GRID_COLS; c++) {
+              const cPrev = c - 1, cNext = c + 1;
+              const hasPrevCol = cPrev >= 0, hasNextCol = cNext < GRID_COLS;
+              let neighbors = 0;
+
+              if (hasPrevRow) {
+                if (hasPrevCol) neighbors += currentGrid[rPrev * GRID_COLS + cPrev];
+                neighbors += currentGrid[rPrev * GRID_COLS + c];
+                if (hasNextCol) neighbors += currentGrid[rPrev * GRID_COLS + cNext];
+              }
+              if (hasPrevCol) neighbors += currentGrid[r * GRID_COLS + cPrev];
+              if (hasNextCol) neighbors += currentGrid[r * GRID_COLS + cNext];
+              if (hasNextRow) {
+                if (hasPrevCol) neighbors += currentGrid[rNext * GRID_COLS + cPrev];
+                neighbors += currentGrid[rNext * GRID_COLS + c];
+                if (hasNextCol) neighbors += currentGrid[rNext * GRID_COLS + cNext];
+              }
+
+              const alive = currentGrid[r * GRID_COLS + c];
+              nextGrid[r * GRID_COLS + c] = alive ? survivalRules[neighbors] : birthRules[neighbors];
+            }
+          }
+        }
+
+        function step() {
+          prevGrid.set(currentGrid);
+          currentGrid.set(nextGrid);
+          let newAlive = 0;
+          for (let i = 0; i < currentGrid.length; i++) newAlive += currentGrid[i];
+          generation++;
+          aliveCount = newAlive;
+          computeNextGrid();
+          animStart = performance.now();
+          updateTelemetry();
+        }
+
+        function randomize() {
+          let count = 0;
+          for (let i = 0; i < currentGrid.length; i++) {
+            const state = Math.random() < densityConfig ? 1 : 0;
+            currentGrid[i] = state;
+            count += state;
+          }
+          generation = 0;
+          aliveCount = count;
+          animStart = 0;
+          computeNextGrid();
+          updateTelemetry();
+        }
+
+        function clear() {
+          currentGrid.fill(0);
+          generation = 0;
+          aliveCount = 0;
+          setPlaying(false);
+          animStart = 0;
+          computeNextGrid();
+          updateTelemetry();
+        }
+
+        function resizeGrid(cols, rows, density) {
+          GRID_COLS = cols;
+          GRID_ROWS = rows;
+          densityConfig = density;
+          prevGrid = new Uint8Array(GRID_COLS * GRID_ROWS);
+          currentGrid = new Uint8Array(GRID_COLS * GRID_ROWS);
+          nextGrid = new Uint8Array(GRID_COLS * GRID_ROWS);
+          generation = 0;
+          aliveCount = 0;
+          animStart = 0;
+          computeNextGrid();
+          updateBadge();
+          centerAndFitGrid();
+        }
+
+        function loadPreset(name) {
+          if (GRID_COLS !== 70 || GRID_ROWS !== 70) {
+            resizeGrid(70, 70, densityConfig);
+          }
+          clear();
+          const setCell = (r, c) => {
+            if (r >= 0 && r < GRID_ROWS && c >= 0 && c < GRID_COLS) currentGrid[getIndex(r, c)] = 1;
+          };
+          const cr = Math.floor(GRID_ROWS / 2);
+          const cc = Math.floor(GRID_COLS / 2);
+
+          if (name === 'random') { randomize(); return; }
+          else if (name === 'gosper') {
+            const coords = [[0,24],[1,22],[1,24],[2,12],[2,13],[2,20],[2,21],[2,34],[2,35],[3,11],[3,15],[3,20],[3,21],[3,34],[3,35],[4,0],[4,1],[4,10],[4,16],[4,20],[4,21],[5,0],[5,1],[5,10],[5,14],[5,16],[5,17],[5,22],[5,24],[6,10],[6,16],[6,24],[7,11],[7,15],[8,12],[8,13]];
+            coords.forEach(([dr, dc]) => setCell(Math.max(2, cr - 10) + dr, Math.max(2, cc - 15) + dc));
+          } else if (name === 'pulsar') {
+            const offsets = [[-6,-4],[-6,-3],[-6,-2],[-6,2],[-6,3],[-6,4],[-4,-6],[-3,-6],[-2,-6],[-4,-1],[-3,-1],[-2,-1],[-4,1],[-3,1],[-2,1],[-4,6],[-3,6],[-2,6],[-1,-4],[-1,-3],[-1,-2],[-1,2],[-1,3],[-1,4],[1,-4],[1,-3],[1,-2],[1,2],[1,3],[1,4],[2,-6],[3,-6],[4,-6],[2,-1],[3,-1],[4,-1],[2,1],[3,1],[4,1],[2,6],[3,6],[4,6],[6,-4],[6,-3],[6,-2],[6,2],[6,3],[6,4]];
+            offsets.forEach(([dr, dc]) => setCell(cr + dr, cc + dc));
+          } else if (name === 'rpentomino') {
+            [[0,1],[0,2],[1,0],[1,1],[2,1]].forEach(([dr, dc]) => setCell(cr + dr, cc + dc));
+          } else if (name === 'gliders') {
+            const glider = [[0,1],[1,2],[2,0],[2,1],[2,2]];
+            for (let row = 6; row < GRID_ROWS - 6; row += 14) {
+              for (let col = 6; col < GRID_COLS - 6; col += 14) {
+                glider.forEach(([dr, dc]) => setCell(row + dr, col + dc));
+              }
+            }
+          }
+          countAliveCells();
+          computeNextGrid();
+          animStart = 0;
+          updateTelemetry();
+        }
+
+        function applyRule(str) {
+          const cleaned = str.trim().toUpperCase().replace(/\s+/g, '');
+          const match = cleaned.match(/^B([0-8]*)\/S([0-8]*)$/);
+          if (!match) return showToast('Invalid 2D Rule! Format: B3/S23');
+          birthRules.fill(0);
+          survivalRules.fill(0);
+          for (let ch of match[1]) birthRules[parseInt(ch, 10)] = 1;
+          for (let ch of match[2]) survivalRules[parseInt(ch, 10)] = 1;
+          currentRuleString = cleaned;
+          ui.ruleInput.value = cleaned;
+          computeNextGrid();
+          updateBadge();
+          const matchOpt = Array.from(ui.ruleSelect.options).find(o => o.value === cleaned);
+          ui.ruleSelect.value = matchOpt ? cleaned : 'custom';
+          showToast(`2D Rule updated to ${cleaned}`);
+        }
+
+        function setMode(mode) {
+          currentMode = mode;
+          ui.drawModeBtn.classList.toggle('tool-active', mode === MODE_DRAW);
+          ui.panModeBtn.classList.toggle('tool-active', mode === MODE_PAN);
+          canvas2D.classList.remove('panning');
+          canvas2D.style.cursor = mode === MODE_PAN ? 'grab' : 'crosshair';
+        }
+        ui.drawModeBtn.onclick = () => setMode(MODE_DRAW);
+        ui.panModeBtn.onclick = () => setMode(MODE_PAN);
+
+        function screenToGrid(sx, sy) {
+          const c = Math.floor((sx - offsetX) / cellSize);
+          const r = Math.floor((sy - offsetY) / cellSize);
+          if (r >= 0 && r < GRID_ROWS && c >= 0 && c < GRID_COLS) return { r, c };
+          return null;
+        }
+
+        canvas2D.addEventListener('mousedown', (e) => {
+          if (dimensionMode !== '2D') return;
+          e.preventDefault();
+          if (e.button === 2) return;
+          const rect = canvas2D.getBoundingClientRect();
+          const x = e.clientX - rect.left, y = e.clientY - rect.top;
+
+          if (e.button === 1 || isSpacePressed || currentMode === MODE_PAN) {
+            isPanning = true; panStartX = x; panStartY = y;
+            initialOffsetX = offsetX; initialOffsetY = offsetY;
+            canvas2D.classList.add('panning');
+            return;
+          }
+
+          const cell = screenToGrid(x, y);
+          if (currentMode === MODE_DRAW) {
+            if (cell) {
+              isDrawing = true;
+              const idx = getIndex(cell.r, cell.c);
+              drawTargetState = currentGrid[idx] === 1 ? 0 : 1;
+              currentGrid[idx] = drawTargetState;
+              lastToggledIndex = idx;
+              countAliveCells();
+              computeNextGrid();
+              animStart = 0;
+              updateTelemetry();
+            } else {
+              isPanning = true; panStartX = x; panStartY = y;
+              initialOffsetX = offsetX; initialOffsetY = offsetY;
+              canvas2D.classList.add('panning');
+            }
+          }
+        });
+
+        window.addEventListener('mousemove', (e) => {
+          if (dimensionMode !== '2D') return;
+          const rect = canvas2D.getBoundingClientRect();
+          const x = e.clientX - rect.left, y = e.clientY - rect.top;
+
+          if (isPanning) {
+            offsetX = initialOffsetX + (x - panStartX);
+            offsetY = initialOffsetY + (y - panStartY);
+          } else if (isDrawing) {
+            const cell = screenToGrid(x, y);
+            if (cell) {
+              const idx = getIndex(cell.r, cell.c);
+              if (idx !== lastToggledIndex) {
+                currentGrid[idx] = drawTargetState;
+                lastToggledIndex = idx;
+                countAliveCells();
+                computeNextGrid();
+                animStart = 0;
+                updateTelemetry();
+              }
+            }
+          }
+        });
+
+        window.addEventListener('mouseup', () => {
+          isPanning = false;
+          isDrawing = false;
+          lastToggledIndex = -1;
+          canvas2D.classList.remove('panning');
+        });
+
+        // Touch Support
+        let activeTouches = new Map();
+        let initialPinchDistance = 0;
+        let initialPinchCellSize = DEFAULT_CELL_SIZE;
+        let initialPinchMidpoint = { x: 0, y: 0 };
+
+        canvas2D.addEventListener('touchstart', (e) => {
+          if (dimensionMode !== '2D') return;
+          e.preventDefault();
+          const rect = canvas2D.getBoundingClientRect();
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            activeTouches.set(e.changedTouches[i].identifier, e.changedTouches[i]);
+          }
+          if (activeTouches.size === 1) {
+            const t = Array.from(activeTouches.values())[0];
+            const x = t.clientX - rect.left, y = t.clientY - rect.top;
+            if (currentMode === MODE_PAN) {
+              isPanning = true; panStartX = x; panStartY = y;
+              initialOffsetX = offsetX; initialOffsetY = offsetY;
+            } else {
+              const cell = screenToGrid(x, y);
+              if (cell) {
+                isDrawing = true;
+                const idx = getIndex(cell.r, cell.c);
+                drawTargetState = currentGrid[idx] === 1 ? 0 : 1;
+                currentGrid[idx] = drawTargetState;
+                lastToggledIndex = idx;
+                countAliveCells(); computeNextGrid(); animStart = 0; updateTelemetry();
+              } else {
+                isPanning = true; panStartX = x; panStartY = y;
+                initialOffsetX = offsetX; initialOffsetY = offsetY;
+              }
+            }
+          } else if (activeTouches.size === 2) {
+            isDrawing = false; isPanning = false;
+            const [t1, t2] = Array.from(activeTouches.values());
+            initialPinchDistance = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+            initialPinchCellSize = cellSize;
+            initialPinchMidpoint = {
+              x: (t1.clientX + t2.clientX) / 2 - rect.left,
+              y: (t1.clientY + t2.clientY) / 2 - rect.top
+            };
+            initialOffsetX = offsetX; initialOffsetY = offsetY;
+          }
+        }, { passive: false });
+
+        canvas2D.addEventListener('touchmove', (e) => {
+          if (dimensionMode !== '2D') return;
+          e.preventDefault();
+          const rect = canvas2D.getBoundingClientRect();
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            activeTouches.set(e.changedTouches[i].identifier, e.changedTouches[i]);
+          }
+          if (activeTouches.size === 1) {
+            const t = Array.from(activeTouches.values())[0];
+            const x = t.clientX - rect.left, y = t.clientY - rect.top;
+            if (isPanning) {
+              offsetX = initialOffsetX + (x - panStartX);
+              offsetY = initialOffsetY + (y - panStartY);
+            } else if (isDrawing) {
+              const cell = screenToGrid(x, y);
+              if (cell) {
+                const idx = getIndex(cell.r, cell.c);
+                if (idx !== lastToggledIndex) {
+                  currentGrid[idx] = drawTargetState; lastToggledIndex = idx;
+                  countAliveCells(); computeNextGrid(); animStart = 0; updateTelemetry();
+                }
+              }
+            }
+          } else if (activeTouches.size === 2 && initialPinchDistance > 0) {
+            const [t1, t2] = Array.from(activeTouches.values());
+            const currentDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+            const currentMid = {
+              x: (t1.clientX + t2.clientX) / 2 - rect.left,
+              y: (t1.clientY + t2.clientY) / 2 - rect.top
+            };
+            const scaleRatio = currentDist / initialPinchDistance;
+            const newCellSize = Math.max(MIN_CELL_SIZE, Math.min(MAX_CELL_SIZE, initialPinchCellSize * scaleRatio));
+            const worldX = (initialPinchMidpoint.x - initialOffsetX) / initialPinchCellSize;
+            const worldY = (initialPinchMidpoint.y - initialOffsetY) / initialPinchCellSize;
+            cellSize = newCellSize;
+            offsetX = currentMid.x - worldX * cellSize;
+            offsetY = currentMid.y - worldY * cellSize;
+            updateTelemetry();
+          }
+        }, { passive: false });
+
+        canvas2D.addEventListener('touchend', (e) => {
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            activeTouches.delete(e.changedTouches[i].identifier);
+          }
+          if (activeTouches.size === 0) {
+            isDrawing = false; isPanning = false;
+            lastToggledIndex = -1; initialPinchDistance = 0;
+          }
+        });
+
+        function resizeCanvas() {
+          const rect = container.getBoundingClientRect();
+          viewportWidth = rect.width;
+          viewportHeight = rect.height;
+          dpr = window.devicePixelRatio || 1;
+          canvas2D.width = Math.floor(viewportWidth * dpr);
+          canvas2D.height = Math.floor(viewportHeight * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function centerAndFitGrid() {
+          const availW = Math.max(200, viewportWidth - 48);
+          const availH = Math.max(200, viewportHeight - 165);
+          const fitSize = Math.floor(Math.min(availW / GRID_COLS, availH / GRID_ROWS));
+          cellSize = Math.max(MIN_CELL_SIZE, Math.min(MAX_CELL_SIZE, fitSize));
+          offsetX = Math.floor((viewportWidth - (GRID_COLS * cellSize)) / 2);
+          offsetY = Math.floor((viewportHeight - (GRID_ROWS * cellSize)) / 2);
+          updateTelemetry();
+        }
+
+        function zoomAtPoint(factor, anchorX, anchorY) {
+          const oldSize = cellSize;
+          const newSize = Math.max(MIN_CELL_SIZE, Math.min(MAX_CELL_SIZE, oldSize * factor));
+          if (Math.abs(newSize - oldSize) < 0.001) return;
+          const worldX = (anchorX - offsetX) / oldSize;
+          const worldY = (anchorY - offsetY) / oldSize;
+          cellSize = newSize;
+          offsetX = anchorX - worldX * cellSize;
+          offsetY = anchorY - worldY * cellSize;
+          updateTelemetry();
+        }
+
+        canvas2D.addEventListener('wheel', (e) => {
+          if (dimensionMode !== '2D') return;
+          e.preventDefault();
+          const rect = canvas2D.getBoundingClientRect();
+          zoomAtPoint(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - rect.left, e.clientY - rect.top);
+        }, { passive: false });
+
+        function render() {
+          ctx.fillStyle = '#070b14';
+          ctx.fillRect(0, 0, viewportWidth, viewportHeight);
+          const boardW = GRID_COLS * cellSize, boardH = GRID_ROWS * cellSize;
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(offsetX, offsetY, boardW, boardH);
+
+          const startCol = Math.max(0, Math.floor(-offsetX / cellSize));
+          const endCol = Math.min(GRID_COLS - 1, Math.ceil((viewportWidth - offsetX) / cellSize));
+          const startRow = Math.max(0, Math.floor(-offsetY / cellSize));
+          const endRow = Math.min(GRID_ROWS - 1, Math.ceil((viewportHeight - offsetY) / cellSize));
+
+          const pad = cellSize >= 8 ? 1 : 0.25;
+          const inner = Math.max(1, cellSize - pad * 2);
+
+          let animProgress = 1.0;
+          if (animStart > 0) {
+            const elapsed = performance.now() - animStart;
+            const duration = Math.min(300, (1000 / generationsPerSecond) * 0.85);
+            animProgress = Math.min(1.0, elapsed / duration);
+          }
+
+          for (let r = startRow; r <= endRow; r++) {
+            const rowOff = r * GRID_COLS;
+            const y = offsetY + r * cellSize + pad;
+            for (let c = startCol; c <= endCol; c++) {
+              const idx = rowOff + c;
+              const prev = prevGrid[idx];
+              const curr = currentGrid[idx];
+              const nxt = nextGrid[idx];
+              const cx = offsetX + c * cellSize + pad;
+
+              if (animProgress < 1.0) {
+                if (prev === 1 && curr === 1) {
+                  ctx.fillStyle = '#10b981'; ctx.fillRect(cx, y, inner, inner);
+                } else if (prev === 1 && curr === 0) {
+                  ctx.fillStyle = '#10b981'; ctx.fillRect(cx, y, inner, inner);
+                  const mini = Math.max(1, inner * 0.3);
+                  const size = mini + (inner - mini) * animProgress;
+                  const off = (inner - size) / 2;
+                  ctx.fillStyle = '#0f172a'; ctx.fillRect(cx + off, y + off, size, size);
+                } else if (prev === 0 && curr === 1) {
+                  const mini = Math.max(1, inner * 0.3);
+                  const size = mini + (inner - mini) * animProgress;
+                  const off = (inner - size) / 2;
+                  ctx.fillStyle = '#10b981'; ctx.fillRect(cx + off, y + off, size, size);
+                }
+              } else {
+                if (curr === 1) {
+                  ctx.fillStyle = '#10b981'; ctx.fillRect(cx, y, inner, inner);
+                  if (nxt === 0) {
+                    const mini = Math.max(1, inner * 0.3);
+                    const off = (inner - mini) / 2;
+                    ctx.fillStyle = '#0f172a'; ctx.fillRect(cx + off, y + off, mini, mini);
+                  }
+                } else if (curr === 0 && nxt === 1) {
+                  const mini = Math.max(1, inner * 0.3);
+                  const off = (inner - mini) / 2;
+                  ctx.fillStyle = '#10b981'; ctx.fillRect(cx + off, y + off, mini, mini);
+                }
+              }
+            }
+          }
+
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(offsetX, offsetY, boardW, boardH);
+        }
+
+        return {
+          getConfig: () => ({ cols: GRID_COLS, rows: GRID_ROWS, depth: 24, density: Math.round(densityConfig * 100) }),
+          getRule: () => currentRuleString,
+          resizeGrid,
+          resizeCanvas,
+          centerAndFitGrid,
+          zoomIn: () => zoomAtPoint(1.25, viewportWidth / 2, viewportHeight / 2),
+          zoomOut: () => zoomAtPoint(1 / 1.25, viewportWidth / 2, viewportHeight / 2),
+          step,
+          randomize,
+          clear,
+          loadPreset,
+          applyRule,
+          render,
+          updateBadge,
+          updateTelemetry,
+          setSpace: (v) => { isSpacePressed = v; canvas2D.style.cursor = v ? 'grab' : (currentMode === MODE_PAN ? 'grab' : 'crosshair'); }
+        };
+      })();
+
+      // =========================================================================
+      // 3D GAME OF LIFE & PURE WEBGL ENGINE (ZERO CDNs / 100% OFFLINE)
+      // =========================================================================
+      const Engine3D = (() => {
+        // Default 3D Grid Size
+        let SIZE_X = 24;
+        let SIZE_Y = 24;
+        let SIZE_Z = 24;
+        let densityConfig = 0.22;
+
+        // Default 3D rule: Amoeba 3D (B6/S567)
+        let birthRules = new Uint8Array(27);
+        let survivalRules = new Uint8Array(27);
+        let currentRuleString = 'B6/S567';
+
+        let grid = new Uint8Array(SIZE_X * SIZE_Y * SIZE_Z);
+        let nextGrid = new Uint8Array(SIZE_X * SIZE_Y * SIZE_Z);
+        let generation = 0;
+        let aliveCount = 0;
+        let meshDirty = true;
+
+        // Spectator Camera State
+        const cam = {
+          x: 12,
+          y: 16,
+          z: 38,
+          yaw: 0,      // Radians: 0 looks toward -Z
+          pitch: -0.25 // Radians
+        };
+
+        // Movement Input State
+        const keys = {};
+        let joyVec = { x: 0, y: 0 };
+        let vertMove = 0;
+        let manualTouchVisible = null; // null = auto detect touch, true/false = user override
+
+        // Targeted Voxel Raycast Result
+        let targetHit = null; // { x, y, z, nx, ny, nz }
+
+        // WebGL Context & Buffers
+        let gl = null;
+        let voxelProgram = null;
+        let lineProgram = null;
+        let voxelVBO = null;
+        let voxelVertexCount = 0;
+        let wireVBO = null;
+        let wireVertexCount = 0;
+        let highlightVBO = null;
+        let webglReady = false;
+
+        // --- Minimal Offline 4x4 Matrix Math ---
+        function mat4Perspective(fovRad, aspect, near, far) {
+          const f = 1.0 / Math.tan(fovRad / 2);
+          const nf = 1 / (near - far);
+          return new Float32Array([
+            f / aspect, 0, 0, 0,
+            0, f, 0, 0,
+            0, 0, (far + near) * nf, -1,
+            0, 0, 2 * far * near * nf, 0
+          ]);
+        }
+
+        function mat4Multiply(a, b) {
+          const out = new Float32Array(16);
+          for (let i = 0; i < 4; i++) {
+            const ai0 = a[i], ai1 = a[i + 4], ai2 = a[i + 8], ai3 = a[i + 12];
+            out[i]      = ai0 * b[0]  + ai1 * b[1]  + ai2 * b[2]  + ai3 * b[3];
+            out[i + 4]  = ai0 * b[4]  + ai1 * b[5]  + ai2 * b[6]  + ai3 * b[7];
+            out[i + 8]  = ai0 * b[8]  + ai1 * b[9]  + ai2 * b[10] + ai3 * b[11];
+            out[i + 12] = ai0 * b[12] + ai1 * b[13] + ai2 * b[14] + ai3 * b[15];
+          }
+          return out;
+        }
+
+        function mat4ViewFromEuler(x, y, z, yaw, pitch) {
+          const cy = Math.cos(-yaw), sy = Math.sin(-yaw);
+          const cp = Math.cos(-pitch), sp = Math.sin(-pitch);
+          // Rotation Y (-yaw)
+          const rotY = new Float32Array([
+            cy, 0, -sy, 0,
+            0,  1,  0,  0,
+            sy, 0,  cy, 0,
+            0,  0,  0,  1
+          ]);
+          // Rotation X (-pitch)
+          const rotX = new Float32Array([
+            1, 0,   0,  0,
+            0, cp,  sp, 0,
+            0, -sp, cp, 0,
+            0, 0,   0,  1
+          ]);
+          // Translation (-x, -y, -z)
+          const trans = new Float32Array([
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            -x, -y, -z, 1
+          ]);
+          return mat4Multiply(rotX, mat4Multiply(rotY, trans));
+        }
+
+        function getForwardVector() {
+          const cp = Math.cos(cam.pitch);
+          return {
+            x: -Math.sin(cam.yaw) * cp,
+            y: Math.sin(cam.pitch),
+            z: -Math.cos(cam.yaw) * cp
+          };
+        }
+
+        // --- WebGL Shader Initialization ---
+        function compileShader(type, src) {
+          const shader = gl.createShader(type);
+          gl.shaderSource(shader, src);
+          gl.compileShader(shader);
+          if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+            console.error(gl.getShaderInfoLog(shader));
+            gl.deleteShader(shader);
+            return null;
+          }
+          return shader;
+        }
+
+        function initWebGL() {
+          if (webglReady) return;
+          gl = canvas3D.getContext('webgl', { antialias: true, alpha: false });
+          if (!gl) {
+            showToast('WebGL not supported on this device');
+            return;
+          }
+
+          const vsVoxel = `
+            attribute vec3 aPos;
+            attribute vec3 aNormal;
+            attribute vec3 aColor;
+            uniform mat4 uMVP;
+            varying vec3 vNormal;
+            varying vec3 vColor;
+            void main() {
+              gl_Position = uMVP * vec4(aPos, 1.0);
+              vNormal = aNormal;
+              vColor = aColor;
+            }
+          `;
+          const fsVoxel = `
+            precision mediump float;
+            varying vec3 vNormal;
+            varying vec3 vColor;
+            void main() {
+              vec3 lightDir1 = normalize(vec3(0.55, 0.85, 0.45));
+              vec3 lightDir2 = normalize(vec3(-0.6, -0.4, -0.5));
+              float diff1 = max(dot(vNormal, lightDir1), 0.0);
+              float diff2 = max(dot(vNormal, lightDir2), 0.0) * 0.35;
+              float ambient = 0.32;
+              vec3 lit = vColor * (ambient + diff1 * 0.72 + diff2);
+              gl_FragColor = vec4(lit, 1.0);
+            }
+          `;
+
+          const vsLine = `
+            attribute vec3 aPos;
+            uniform mat4 uMVP;
+            void main() {
+              gl_Position = uMVP * vec4(aPos, 1.0);
+            }
+          `;
+          const fsLine = `
+            precision mediump float;
+            uniform vec4 uColor;
+            void main() {
+              gl_FragColor = uColor;
+            }
+          `;
+
+          const p1 = gl.createProgram();
+          gl.attachShader(p1, compileShader(gl.VERTEX_SHADER, vsVoxel));
+          gl.attachShader(p1, compileShader(gl.FRAGMENT_SHADER, fsVoxel));
+          gl.linkProgram(p1);
+          voxelProgram = {
+            prog: p1,
+            aPos: gl.getAttribLocation(p1, 'aPos'),
+            aNormal: gl.getAttribLocation(p1, 'aNormal'),
+            aColor: gl.getAttribLocation(p1, 'aColor'),
+            uMVP: gl.getUniformLocation(p1, 'uMVP')
+          };
+
+          const p2 = gl.createProgram();
+          gl.attachShader(p2, compileShader(gl.VERTEX_SHADER, vsLine));
+          gl.attachShader(p2, compileShader(gl.FRAGMENT_SHADER, fsLine));
+          gl.linkProgram(p2);
+          lineProgram = {
+            prog: p2,
+            aPos: gl.getAttribLocation(p2, 'aPos'),
+            uMVP: gl.getUniformLocation(p2, 'uMVP'),
+            uColor: gl.getUniformLocation(p2, 'uColor')
+          };
+
+          voxelVBO = gl.createBuffer();
+          wireVBO = gl.createBuffer();
+          highlightVBO = gl.createBuffer();
+
+          gl.enable(gl.DEPTH_TEST);
+          gl.enable(gl.CULL_FACE);
+          gl.cullFace(gl.BACK);
+
+          rebuildBoundaryWireframe();
+          webglReady = true;
+        }
+
+        function rebuildBoundaryWireframe() {
+          if (!gl) return;
+          const x0 = 0, y0 = 0, z0 = 0;
+          const x1 = SIZE_X, y1 = SIZE_Y, z1 = SIZE_Z;
+          const lines = [
+            // Bottom rect
+            x0,y0,z0, x1,y0,z0,  x1,y0,z0, x1,y0,z1,  x1,y0,z1, x0,y0,z1,  x0,y0,z1, x0,y0,z0,
+            // Top rect
+            x0,y1,z0, x1,y1,z0,  x1,y1,z0, x1,y1,z1,  x1,y1,z1, x0,y1,z1,  x0,y1,z1, x0,y1,z0,
+            // Vertical pillars
+            x0,y0,z0, x0,y1,z0,  x1,y0,z0, x1,y1,z0,  x1,y0,z1, x1,y1,z1,  x0,y0,z1, x0,y1,z1
+          ];
+          gl.bindBuffer(gl.ARRAY_BUFFER, wireVBO);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lines), gl.STATIC_DRAW);
+          wireVertexCount = lines.length / 3;
+        }
+
+        // --- Face-Culled Voxel Mesh Builder (High FPS for thousands of cubes) ---
+        const FACES = [
+          // +X
+          { dir: [1, 0, 0], corners: [[1,0,1],[1,0,0],[1,1,0],[1,1,1]] },
+          // -X
+          { dir: [-1, 0, 0], corners: [[0,0,0],[0,0,1],[0,1,1],[0,1,0]] },
+          // +Y
+          { dir: [0, 1, 0], corners: [[0,1,1],[1,1,1],[1,1,0],[0,1,0]] },
+          // -Y
+          { dir: [0, -1, 0], corners: [[0,0,0],[1,0,0],[1,0,1],[0,0,1]] },
+          // +Z
+          { dir: [0, 0, 1], corners: [[0,0,1],[1,0,1],[1,1,1],[0,1,1]] },
+          // -Z
+          { dir: [0, 0, -1], corners: [[1,0,0],[0,0,0],[0,1,0],[1,1,0]] }
+        ];
+
+        function rebuildVoxelMesh() {
+          if (!gl) return;
+          // 9 floats per vertex (pos3, norm3, col3), 6 verts per face
+          const data = [];
+          const pad = 0.04; // Subtle bevel gap between voxels
+
+          for (let z = 0; z < SIZE_Z; z++) {
+            for (let y = 0; y < SIZE_Y; y++) {
+              for (let x = 0; x < SIZE_X; x++) {
+                if (!getCell(x, y, z)) continue;
+
+                // Spatial color gradient (Emerald -> Cyan -> Violet)
+                const rCol = 0.08 + 0.45 * (x / Math.max(1, SIZE_X - 1));
+                const gCol = 0.78 - 0.25 * (z / Math.max(1, SIZE_Z - 1));
+                const bCol = 0.48 + 0.48 * (y / Math.max(1, SIZE_Y - 1));
+
+                for (let f = 0; f < 6; f++) {
+                  const face = FACES[f];
+                  const nx = x + face.dir[0];
+                  const ny = y + face.dir[1];
+                  const nz = z + face.dir[2];
+
+                  // Cull hidden interior faces
+                  if (nx >= 0 && nx < SIZE_X && ny >= 0 && ny < SIZE_Y && nz >= 0 && nz < SIZE_Z) {
+                    if (getCell(nx, ny, nz)) continue;
+                  }
+
+                  const c = face.corners;
+                  const triIdx = [0, 1, 2, 0, 2, 3];
+                  for (let t = 0; t < 6; t++) {
+                    const corner = c[triIdx[t]];
+                    const vx = x + (corner[0] ? 1 - pad : pad);
+                    const vy = y + (corner[1] ? 1 - pad : pad);
+                    const vz = z + (corner[2] ? 1 - pad : pad);
+                    data.push(vx, vy, vz, face.dir[0], face.dir[1], face.dir[2], rCol, gCol, bCol);
+                  }
+                }
+              }
+            }
+          }
+
+          gl.bindBuffer(gl.ARRAY_BUFFER, voxelVBO);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
+          voxelVertexCount = data.length / 9;
+          meshDirty = false;
+        }
+
+        // --- 3D Grid Helpers & Moore 26-Neighbor Automaton ---
+        function idx3D(x, y, z) {
+          return (z * SIZE_Y + y) * SIZE_X + x;
+        }
+
+        function getCell(x, y, z) {
+          if (x < 0 || x >= SIZE_X || y < 0 || y >= SIZE_Y || z < 0 || z >= SIZE_Z) return 0;
+          return grid[idx3D(x, y, z)];
+        }
+
+        function setCell(x, y, z, val) {
+          if (x < 0 || x >= SIZE_X || y < 0 || y >= SIZE_Y || z < 0 || z >= SIZE_Z) return false;
+          const i = idx3D(x, y, z);
+          if (grid[i] !== val) {
+            grid[i] = val;
+            aliveCount += val ? 1 : -1;
+            meshDirty = true;
+            updateTelemetry();
+            return true;
+          }
+          return false;
+        }
+
+        function recountAlive() {
+          let c = 0;
+          for (let i = 0; i < grid.length; i++) c += grid[i];
+          aliveCount = c;
+        }
+
+        function step() {
+          let newAlive = 0;
+          for (let z = 0; z < SIZE_Z; z++) {
+            const z0 = Math.max(0, z - 1), z1 = Math.min(SIZE_Z - 1, z + 1);
+            for (let y = 0; y < SIZE_Y; y++) {
+              const y0 = Math.max(0, y - 1), y1 = Math.min(SIZE_Y - 1, y + 1);
+              for (let x = 0; x < SIZE_X; x++) {
+                const x0 = Math.max(0, x - 1), x1 = Math.min(SIZE_X - 1, x + 1);
+                let neighbors = 0;
+                const centerIdx = idx3D(x, y, z);
+                const alive = grid[centerIdx];
+
+                for (let nz = z0; nz <= z1; nz++) {
+                  const zOff = nz * SIZE_Y;
+                  for (let ny = y0; ny <= y1; ny++) {
+                    const yOff = (zOff + ny) * SIZE_X;
+                    for (let nx = x0; nx <= x1; nx++) {
+                      neighbors += grid[yOff + nx];
+                    }
+                  }
+                }
+                neighbors -= alive;
+
+                const nextState = alive ? survivalRules[neighbors] : birthRules[neighbors];
+                nextGrid[centerIdx] = nextState;
+                newAlive += nextState;
+              }
+            }
+          }
+          const tmp = grid;
+          grid = nextGrid;
+          nextGrid = tmp;
+          generation++;
+          aliveCount = newAlive;
+          meshDirty = true;
+          updateTelemetry();
+        }
+
+        function randomize() {
+          let c = 0;
+          // Randomize central 75% volume so structures have breathing room
+          const marginX = Math.floor(SIZE_X * 0.15);
+          const marginY = Math.floor(SIZE_Y * 0.15);
+          const marginZ = Math.floor(SIZE_Z * 0.15);
+          grid.fill(0);
+          for (let z = marginZ; z < SIZE_Z - marginZ; z++) {
+            for (let y = marginY; y < SIZE_Y - marginY; y++) {
+              for (let x = marginX; x < SIZE_X - marginX; x++) {
+                const state = Math.random() < densityConfig ? 1 : 0;
+                grid[idx3D(x, y, z)] = state;
+                c += state;
+              }
+            }
+          }
+          generation = 0;
+          aliveCount = c;
+          meshDirty = true;
+          updateTelemetry();
+        }
+
+        function clear() {
+          grid.fill(0);
+          generation = 0;
+          aliveCount = 0;
+          setPlaying(false);
+          meshDirty = true;
+          updateTelemetry();
+        }
+
+        function resizeGrid(x, y, z, density) {
+          SIZE_X = x;
+          SIZE_Y = y;
+          SIZE_Z = z;
+          densityConfig = density;
+          grid = new Uint8Array(SIZE_X * SIZE_Y * SIZE_Z);
+          nextGrid = new Uint8Array(SIZE_X * SIZE_Y * SIZE_Z);
+          generation = 0;
+          aliveCount = 0;
+          meshDirty = true;
+          rebuildBoundaryWireframe();
+          resetCamera();
+          updateBadge();
+          updateTelemetry();
+        }
+
+        function loadPreset(name) {
+          clear();
+          const cx = Math.floor(SIZE_X / 2);
+          const cy = Math.floor(SIZE_Y / 2);
+          const cz = Math.floor(SIZE_Z / 2);
+
+          if (name === 'random') {
+            randomize();
+            return;
+          } else if (name === 'core_seed') {
+            // 3x3x3 Hollow Core + 6 Axial Outgrowth Nodes:
+            // Each face center has 8 neighbors (survives S567) while outward corners/edges
+            // hit exact 6-neighbor birth pockets in Amoeba 3D (B6/S567), blooming organically!
+            for (let dz = -1; dz <= 1; dz++) {
+              for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                  if (dx === 0 && dy === 0 && dz === 0) continue;
+                  setCell(cx + dx, cy + dy, cz + dz, 1);
+                }
+              }
+            }
+            const tips = [[2,0,0],[-2,0,0],[0,2,0],[0,-2,0],[0,0,2],[0,0,-2]];
+            tips.forEach(([dx, dy, dz]) => setCell(cx + dx, cy + dy, cz + dz, 1));
+          } else if (name === 'octahedron') {
+            // Twin Interlocking Amoeba Spore Rings:
+            // Creates symmetrical pseudopods that pulse and divide across all 3 axes in B6/S567
+            for (let dz = -2; dz <= 2; dz++) {
+              for (let dy = -2; dy <= 2; dy++) {
+                for (let dx = -2; dx <= 2; dx++) {
+                  const manhattan = Math.abs(dx) + Math.abs(dy) + Math.abs(dz);
+                  const maxAxis = Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz));
+                  if ((manhattan === 2 || manhattan === 3) && maxAxis <= 2) {
+                    setCell(cx + dx, cy + dy, cz + dz, 1);
+                  }
+                }
+              }
+            }
+          } else if (name === 'bays_glider') {
+            // Dual Symmetric 3D Amoeba / Bays Clusters that collide and fuse in the center
+            const cluster = [
+              [0,0,0],[1,0,0],[0,1,0],[1,1,0],
+              [0,0,1],[1,0,1],[0,1,1],[1,1,1],
+              [2,0,0],[2,1,0],[0,2,0],[1,2,0]
+            ];
+            cluster.forEach(([dx, dy, dz]) => {
+              setCell(cx - 4 + dx, cy - 1 + dy, cz - 1 + dz, 1);
+              setCell(cx + 3 - dx, cy - 1 + dy, cz - 1 + dz, 1);
+            });
+          }
+          recountAlive();
+          meshDirty = true;
+          updateTelemetry();
+        }
+
+        // Parse 3D Rulestring: supports "B567/S56" or ranges like "B5-7/S5-6" or "567/56"
+        function parseNumberList(str) {
+          const out = new Uint8Array(27);
+          const tokens = str.split(',').filter(Boolean);
+          // Also handle compact single-digit lists like "567" vs comma-separated "10,11,12"
+          if (tokens.length === 1 && !str.includes('-') && !str.includes(',')) {
+            for (const ch of str) {
+              const n = parseInt(ch, 10);
+              if (!isNaN(n) && n >= 0 && n <= 26) out[n] = 1;
+            }
+            return out;
+          }
+          for (const tok of tokens) {
+            if (tok.includes('-')) {
+              const [a, b] = tok.split('-').map(v => parseInt(v, 10));
+              if (!isNaN(a) && !isNaN(b)) {
+                for (let i = Math.max(0, a); i <= Math.min(26, b); i++) out[i] = 1;
+              }
+            } else {
+              const n = parseInt(tok, 10);
+              if (!isNaN(n) && n >= 0 && n <= 26) out[n] = 1;
+            }
+          }
+          return out;
+        }
+
+        function applyRule(str) {
+          const cleaned = str.trim().toUpperCase().replace(/\s+/g, '');
+          let bPart = '', sPart = '';
+          const m1 = cleaned.match(/^B([0-9,\-]*)\/S([0-9,\-]*)$/);
+          const m2 = cleaned.match(/^([0-9,\-]*)\/([0-9,\-]*)$/);
+          if (m1) {
+            bPart = m1[1]; sPart = m1[2];
+          } else if (m2) {
+            bPart = m2[1]; sPart = m2[2];
+          } else {
+            return showToast('Invalid 3D Rule! Example: B567/S56 or B4-6/S5-7');
+          }
+          birthRules = parseNumberList(bPart);
+          survivalRules = parseNumberList(sPart);
+          currentRuleString = `B${bPart}/S${sPart}`;
+          ui.ruleInput.value = currentRuleString;
+          updateBadge();
+          const matchOpt = Array.from(ui.ruleSelect.options).find(o => o.value === currentRuleString);
+          ui.ruleSelect.value = matchOpt ? currentRuleString : 'custom';
+          showToast(`3D Rule set to ${currentRuleString}`);
+        }
+
+        function updateBadge() {
+          if (dimensionMode !== '3D') return;
+          ui.activeRuleBadge.textContent = `3D · ${SIZE_X}×${SIZE_Y}×${SIZE_Z} · ${currentRuleString}`;
+        }
+
+        function updateTelemetry() {
+          if (dimensionMode !== '3D') return;
+          ui.genCount.textContent = generation.toLocaleString();
+          ui.aliveCount.textContent = aliveCount.toLocaleString();
+          ui.zoomOrPosLabel.textContent = 'Pos';
+          ui.zoomDisplay.textContent = `${Math.floor(cam.x)},${Math.floor(cam.y)},${Math.floor(cam.z)}`;
+        }
+
+        function resetCamera() {
+          cam.x = SIZE_X * 0.5;
+          cam.y = SIZE_Y * 0.65;
+          cam.z = SIZE_Z * 1.65;
+          cam.yaw = 0;
+          cam.pitch = -0.22;
+          updateTelemetry();
+        }
+
+        // --- Fast 3D DDA Voxel Raycast (Amanatides & Woo) ---
+        function raycastVoxel(maxDist = 14) {
+          const dir = getForwardVector();
+          let x = Math.floor(cam.x);
+          let y = Math.floor(cam.y);
+          let z = Math.floor(cam.z);
+
+          const stepX = dir.x > 0 ? 1 : -1;
+          const stepY = dir.y > 0 ? 1 : -1;
+          const stepZ = dir.z > 0 ? 1 : -1;
+
+          const tDeltaX = dir.x !== 0 ? Math.abs(1 / dir.x) : 1e30;
+          const tDeltaY = dir.y !== 0 ? Math.abs(1 / dir.y) : 1e30;
+          const tDeltaZ = dir.z !== 0 ? Math.abs(1 / dir.z) : 1e30;
+
+          let tMaxX = dir.x > 0 ? (x + 1 - cam.x) * tDeltaX : (cam.x - x) * tDeltaX;
+          let tMaxY = dir.y > 0 ? (y + 1 - cam.y) * tDeltaY : (cam.y - y) * tDeltaY;
+          let tMaxZ = dir.z > 0 ? (z + 1 - cam.z) * tDeltaZ : (cam.z - z) * tDeltaZ;
+
+          let nx = 0, ny = 0, nz = 0;
+          let dist = 0;
+
+          for (let i = 0; i < 64; i++) {
+            if (x >= 0 && x < SIZE_X && y >= 0 && y < SIZE_Y && z >= 0 && z < SIZE_Z) {
+              if (getCell(x, y, z) === 1 && dist > 0.4) {
+                return { x, y, z, nx, ny, nz };
+              }
+            }
+            if (tMaxX < tMaxY) {
+              if (tMaxX < tMaxZ) {
+                dist = tMaxX;
+                if (dist > maxDist) break;
+                x += stepX; tMaxX += tDeltaX;
+                nx = -stepX; ny = 0; nz = 0;
+              } else {
+                dist = tMaxZ;
+                if (dist > maxDist) break;
+                z += stepZ; tMaxZ += tDeltaZ;
+                nx = 0; ny = 0; nz = -stepZ;
+              }
+            } else {
+              if (tMaxY < tMaxZ) {
+                dist = tMaxY;
+                if (dist > maxDist) break;
+                y += stepY; tMaxY += tDeltaY;
+                nx = 0; ny = -stepY; nz = 0;
+              } else {
+                dist = tMaxZ;
+                if (dist > maxDist) break;
+                z += stepZ; tMaxZ += tDeltaZ;
+                nx = 0; ny = 0; nz = -stepZ;
+              }
+            }
+          }
+          return null;
+        }
+
+        // --- Minecraft-Style Spectator Editing (Only when Paused) ---
+        function canEditBlocks() {
+          if (isPlaying) {
+            showToast('Pause simulation to mine or place voxels!');
+            return false;
+          }
+          return true;
+        }
+
+        function mineTargetedBlock() {
+          if (!canEditBlocks()) return;
+          if (!targetHit) return showToast('No voxel in reach');
+          if (setCell(targetHit.x, targetHit.y, targetHit.z, 0)) {
+            showToast(`Mined voxel (${targetHit.x}, ${targetHit.y}, ${targetHit.z})`, 1200);
+          }
+        }
+
+        function placeTargetedBlock() {
+          if (!canEditBlocks()) return;
+          if (targetHit) {
+            const px = targetHit.x + targetHit.nx;
+            const py = targetHit.y + targetHit.ny;
+            const pz = targetHit.z + targetHit.nz;
+            if (px >= 0 && px < SIZE_X && py >= 0 && py < SIZE_Y && pz >= 0 && pz < SIZE_Z) {
+              if (setCell(px, py, pz, 1)) {
+                showToast(`Placed voxel (${px}, ${py}, ${pz})`, 1200);
+              }
+            } else {
+              showToast('Outside 3D grid bounds');
+            }
+          } else {
+            // Fallback: place 2 units in front of camera if inside bounds
+            const dir = getForwardVector();
+            const px = Math.floor(cam.x + dir.x * 2.2);
+            const py = Math.floor(cam.y + dir.y * 2.2);
+            const pz = Math.floor(cam.z + dir.z * 2.2);
+            if (px >= 0 && px < SIZE_X && py >= 0 && py < SIZE_Y && pz >= 0 && pz < SIZE_Z) {
+              if (setCell(px, py, pz, 1)) {
+                showToast(`Placed voxel (${px}, ${py}, ${pz})`, 1200);
+              }
+            } else {
+              showToast('Look at a block or move inside grid');
+            }
+          }
+        }
+
+        // Modify the cube directly at player's current camera position (when floating in empty space)
+        function toggleBlockAtPlayerPosition() {
+          if (!canEditBlocks()) return;
+          const vx = Math.floor(cam.x);
+          const vy = Math.floor(cam.y);
+          const vz = Math.floor(cam.z);
+          if (vx < 0 || vx >= SIZE_X || vy < 0 || vy >= SIZE_Y || vz < 0 || vz >= SIZE_Z) {
+            return showToast('Move inside the 3D grid boundary first!');
+          }
+          const nextVal = getCell(vx, vy, vz) ? 0 : 1;
+          setCell(vx, vy, vz, nextVal);
+          showToast(`${nextVal ? 'Placed' : 'Removed'} voxel at your pos (${vx}, ${vy}, ${vz})`, 1600);
+        }
+
+        // --- Desktop Pointer Lock + Mouse Look + Click Mine/Place ---
+        canvas3D.addEventListener('mousedown', (e) => {
+          if (dimensionMode !== '3D') return;
+          if (document.pointerLockElement !== canvas3D) {
+            if (canvas3D.requestPointerLock) canvas3D.requestPointerLock();
+            return;
+          }
+          if (e.button === 0) mineTargetedBlock();
+          else if (e.button === 2) placeTargetedBlock();
+          else if (e.button === 1) toggleBlockAtPlayerPosition();
+        });
+
+        window.addEventListener('mousemove', (e) => {
+          if (dimensionMode !== '3D') return;
+          if (document.pointerLockElement === canvas3D) {
+            const sensitivity = 0.0024;
+            cam.yaw -= e.movementX * sensitivity;
+            cam.pitch -= e.movementY * sensitivity;
+            const maxPitch = Math.PI / 2 - 0.03;
+            cam.pitch = Math.max(-maxPitch, Math.min(maxPitch, cam.pitch));
+          }
+        });
+
+        ui.spectateBtn.onclick = () => {
+          if (document.pointerLockElement === canvas3D) {
+            document.exitPointerLock();
+          } else if (canvas3D.requestPointerLock) {
+            canvas3D.requestPointerLock();
+            showToast('Spectator Fly Active: WASD + Space/Shift · L-Click Mine · R-Click Place · E Self-Block');
+          }
+        };
+
+        // --- Mobile Virtual Joystick & Right-Side Look Controls ---
+        const joyZone = document.getElementById('joystickZone');
+        const joyKnob = document.getElementById('joystickKnob');
+        const lookZone = document.getElementById('rightLookZone');
+        let joyTouchId = null;
+        let lookTouchId = null;
+        let lastLookX = 0, lastLookY = 0;
+
+        joyZone.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          const t = e.changedTouches[0];
+          joyTouchId = t.identifier;
+          updateJoystick(t.clientX, t.clientY);
+        }, { passive: false });
+
+        joyZone.addEventListener('touchmove', (e) => {
+          e.preventDefault();
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            const t = e.changedTouches[i];
+            if (t.identifier === joyTouchId) updateJoystick(t.clientX, t.clientY);
+          }
+        }, { passive: false });
+
+        function resetJoystick(e) {
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            if (e.changedTouches[i].identifier === joyTouchId) {
+              joyTouchId = null;
+              joyVec.x = 0;
+              joyVec.y = 0;
+              joyKnob.style.transform = 'translate(0px, 0px)';
+            }
+          }
+        }
+        joyZone.addEventListener('touchend', resetJoystick);
+        joyZone.addEventListener('touchcancel', resetJoystick);
+
+        function updateJoystick(clientX, clientY) {
+          const rect = joyZone.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const maxR = rect.width * 0.38;
+          let dx = clientX - cx;
+          let dy = clientY - cy;
+          const dist = Math.hypot(dx, dy);
+          if (dist > maxR) {
+            dx = (dx / dist) * maxR;
+            dy = (dy / dist) * maxR;
+          }
+          joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+          joyVec.x = dx / maxR;
+          joyVec.y = dy / maxR;
+        }
+
+        // Right-side touch drag for looking around
+        lookZone.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          const t = e.changedTouches[0];
+          lookTouchId = t.identifier;
+          lastLookX = t.clientX;
+          lastLookY = t.clientY;
+        }, { passive: false });
+
+        lookZone.addEventListener('touchmove', (e) => {
+          e.preventDefault();
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            const t = e.changedTouches[i];
+            if (t.identifier === lookTouchId) {
+              const dx = t.clientX - lastLookX;
+              const dy = t.clientY - lastLookY;
+              lastLookX = t.clientX;
+              lastLookY = t.clientY;
+              cam.yaw -= dx * 0.0065;
+              cam.pitch -= dy * 0.0065;
+              const maxPitch = Math.PI / 2 - 0.03;
+              cam.pitch = Math.max(-maxPitch, Math.min(maxPitch, cam.pitch));
+            }
+          }
+        }, { passive: false });
+
+        function endLookTouch(e) {
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            if (e.changedTouches[i].identifier === lookTouchId) lookTouchId = null;
+          }
+        }
+        lookZone.addEventListener('touchend', endLookTouch);
+        lookZone.addEventListener('touchcancel', endLookTouch);
+
+        // Sidebar Fly Up/Down & Mine/Place/Self Buttons
+        const bindHoldBtn = (id, val) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); vertMove = val; }, { passive: false });
+          el.addEventListener('touchend', (e) => { e.stopPropagation(); if (vertMove === val) vertMove = 0; });
+          el.addEventListener('touchcancel', () => { if (vertMove === val) vertMove = 0; });
+          el.addEventListener('mousedown', (e) => { e.stopPropagation(); vertMove = val; });
+          el.addEventListener('mouseup', () => { if (vertMove === val) vertMove = 0; });
+          el.addEventListener('mouseleave', () => { if (vertMove === val) vertMove = 0; });
+        };
+        bindHoldBtn('flyUpSideBtn', 1);
+        bindHoldBtn('flyDownSideBtn', -1);
+
+        const bindTapBtn = (id, fn) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); fn(); }, { passive: false });
+          el.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+        };
+        bindTapBtn('mobMineBtn', mineTargetedBlock);
+        bindTapBtn('mobPlaceBtn', placeTargetedBlock);
+        bindTapBtn('mobSelfBtn', toggleBlockAtPlayerPosition);
+        bindTapBtn('sideMineBtn', mineTargetedBlock);
+        bindTapBtn('sidePlaceBtn', placeTargetedBlock);
+        ui.toggleSelfCellBtn.onclick = toggleBlockAtPlayerPosition;
+
+        ui.toggleTouchPadBtn.onclick = () => {
+          manualTouchVisible = !isTouchControlsVisible();
+          syncTouchControlsVisibility();
+        };
+
+        function isTouchControlsVisible() {
+          if (manualTouchVisible !== null) return manualTouchVisible;
+          return ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || window.innerWidth <= 1024;
+        }
+
+        function syncTouchControlsVisibility() {
+          if (dimensionMode !== '3D') {
+            ui.mobile3DControls.classList.add('hidden');
+            return;
+          }
+          const show = isTouchControlsVisible();
+          ui.mobile3DControls.classList.toggle('hidden', !show);
+          ui.toggleTouchPadBtn.classList.toggle('tool-active', show);
+        }
+
+        // --- Camera Movement Update ---
+        function updateCamera(dt) {
+          const speed = 13 * dt;
+          const forwardX = -Math.sin(cam.yaw);
+          const forwardZ = -Math.cos(cam.yaw);
+          const rightX = Math.cos(cam.yaw);
+          const rightZ = -Math.sin(cam.yaw);
+
+          let moveF = 0, moveR = 0, moveU = vertMove;
+          if (keys['KeyW'] || keys['ArrowUp']) moveF += 1;
+          if (keys['KeyS'] || keys['ArrowDown']) moveF -= 1;
+          if (keys['KeyD'] || keys['ArrowRight']) moveR += 1;
+          if (keys['KeyA'] || keys['ArrowLeft']) moveR -= 1;
+          if (keys['Space'] || keys['KeyR']) moveU += 1;
+          if (keys['ShiftLeft'] || keys['ShiftRight'] || keys['KeyC'] || keys['ControlLeft'] || keys['KeyF']) moveU -= 1;
+
+          // Combine virtual joystick input
+          moveF -= joyVec.y;
+          moveR += joyVec.x;
+
+          if (moveF !== 0 || moveR !== 0 || moveU !== 0) {
+            cam.x += (forwardX * moveF + rightX * moveR) * speed;
+            cam.z += (forwardZ * moveF + rightZ * moveR) * speed;
+            cam.y += moveU * speed;
+            updateTelemetry();
+          }
+        }
+
+        function resizeCanvas() {
+          const rect = container.getBoundingClientRect();
+          const dpr = window.devicePixelRatio || 1;
+          canvas3D.width = Math.floor(rect.width * dpr);
+          canvas3D.height = Math.floor(rect.height * dpr);
+          if (gl) gl.viewport(0, 0, canvas3D.width, canvas3D.height);
+          syncTouchControlsVisibility();
+        }
+
+        function render(dt) {
+          if (!webglReady) initWebGL();
+          if (!gl) return;
+
+          updateCamera(dt);
+          targetHit = !isPlaying ? raycastVoxel(14) : null;
+
+          if (meshDirty) rebuildVoxelMesh();
+
+          gl.clearColor(0.03, 0.045, 0.08, 1.0);
+          gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+          const aspect = canvas3D.width / Math.max(1, canvas3D.height);
+          const proj = mat4Perspective(65 * Math.PI / 180, aspect, 0.1, 300.0);
+          const view = mat4ViewFromEuler(cam.x, cam.y, cam.z, cam.yaw, cam.pitch);
+          const mvp = mat4Multiply(proj, view);
+
+          // 1. Render Voxels
+          if (voxelVertexCount > 0) {
+            gl.useProgram(voxelProgram.prog);
+            gl.uniformMatrix4fv(voxelProgram.uMVP, false, mvp);
+            gl.bindBuffer(gl.ARRAY_BUFFER, voxelVBO);
+            const stride = 9 * 4;
+            gl.enableVertexAttribArray(voxelProgram.aPos);
+            gl.vertexAttribPointer(voxelProgram.aPos, 3, gl.FLOAT, false, stride, 0);
+            gl.enableVertexAttribArray(voxelProgram.aNormal);
+            gl.vertexAttribPointer(voxelProgram.aNormal, 3, gl.FLOAT, false, stride, 3 * 4);
+            gl.enableVertexAttribArray(voxelProgram.aColor);
+            gl.vertexAttribPointer(voxelProgram.aColor, 3, gl.FLOAT, false, stride, 6 * 4);
+            gl.drawArrays(gl.TRIANGLES, 0, voxelVertexCount);
+          }
+
+          // 2. Render 3D Bounding Box Wireframe
+          gl.useProgram(lineProgram.prog);
+          gl.uniformMatrix4fv(lineProgram.uMVP, false, mvp);
+          gl.uniform4f(lineProgram.uColor, 0.22, 0.74, 0.97, 0.65);
+          gl.bindBuffer(gl.ARRAY_BUFFER, wireVBO);
+          gl.enableVertexAttribArray(lineProgram.aPos);
+          gl.vertexAttribPointer(lineProgram.aPos, 3, gl.FLOAT, false, 0, 0);
+          gl.drawArrays(gl.LINES, 0, wireVertexCount);
+
+          // 3. Render Block Selection Wireframe (Minecraft Highlight Box)
+          if (!isPlaying && targetHit) {
+            const x0 = targetHit.x - 0.01, y0 = targetHit.y - 0.01, z0 = targetHit.z - 0.01;
+            const x1 = targetHit.x + 1.01, y1 = targetHit.y + 1.01, z1 = targetHit.z + 1.01;
+            const boxLines = new Float32Array([
+              x0,y0,z0, x1,y0,z0,  x1,y0,z0, x1,y0,z1,  x1,y0,z1, x0,y0,z1,  x0,y0,z1, x0,y0,z0,
+              x0,y1,z0, x1,y1,z0,  x1,y1,z0, x1,y1,z1,  x1,y1,z1, x0,y1,z1,  x0,y1,z1, x0,y1,z0,
+              x0,y0,z0, x0,y1,z0,  x1,y0,z0, x1,y1,z0,  x1,y0,z1, x1,y1,z1,  x0,y0,z1, x0,y1,z1
+            ]);
+            gl.uniform4f(lineProgram.uColor, 1.0, 1.0, 1.0, 0.95);
+            gl.bindBuffer(gl.ARRAY_BUFFER, highlightVBO);
+            gl.bufferData(gl.ARRAY_BUFFER, boxLines, gl.DYNAMIC_DRAW);
+            gl.vertexAttribPointer(lineProgram.aPos, 3, gl.FLOAT, false, 0, 0);
+            gl.drawArrays(gl.LINES, 0, 24);
+          }
+        }
+
+        // Initialize default 3D ruleset: Amoeba 3D (B6/S567)
+        birthRules = parseNumberList('6');
+        survivalRules = parseNumberList('567');
+
+        return {
+          getConfig: () => ({ cols: SIZE_X, rows: SIZE_Y, depth: SIZE_Z, density: Math.round(densityConfig * 100) }),
+          getRule: () => currentRuleString,
+          resizeGrid,
+          resizeCanvas,
+          resetCamera,
+          step,
+          randomize,
+          clear,
+          loadPreset,
+          applyRule,
+          render,
+          updateBadge,
+          updateTelemetry,
+          toggleBlockAtPlayerPosition,
+          syncTouchControlsVisibility,
+          setKey: (code, down) => { keys[code] = down; }
+        };
+      })();
+
+      // =========================================================================
+      // DIMENSION SWITCHER & SHARED UI CONTROLLER
+      // =========================================================================
+      function setPlaying(s) {
+        isPlaying = s;
+        if (s) {
+          lastStepTimestamp = performance.now();
+          ui.playPauseBtn.classList.add('is-playing');
+          ui.playPauseText.textContent = 'Pause';
+          ui.playIcon.classList.add('hidden');
+          ui.pauseIcon.classList.remove('hidden');
+        } else {
+          ui.playPauseBtn.classList.remove('is-playing');
+          ui.playPauseText.textContent = 'Auto-Play';
+          ui.playIcon.classList.remove('hidden');
+          ui.pauseIcon.classList.add('hidden');
+        }
+      }
+
+      function populateDropdownsForDimension(dim) {
+        if (dim === '2D') {
+          ui.ruleSelect.innerHTML = `
+            <option value="B3/S23">Life (B3/S23)</option>
+            <option value="B36/S23">HighLife (B36/S23)</option>
+            <option value="B2/S">Seeds (B2/S)</option>
+            <option value="B3678/S34678">Day & Night</option>
+            <option value="custom">Custom...</option>
+          `;
+          ui.presetSelect.innerHTML = `
+            <option value="gosper">Gosper Glider Gun</option>
+            <option value="pulsar">Pulsar Oscillator</option>
+            <option value="rpentomino">R-Pentomino</option>
+            <option value="gliders">Glider Fleet</option>
+            <option value="random">Random Soup</option>
+          `;
+          ui.ruleInput.value = Engine2D.getRule();
+        } else {
+          ui.ruleSelect.innerHTML = `
+            <option value="B6/S567">Amoeba 3D (B6/S567)</option>
+            <option value="B567/S56">Bays 3D (B567/S56)</option>
+            <option value="B45/S5">Crystal (B45/S5)</option>
+            <option value="B56/S45">Builder (B56/S45)</option>
+            <option value="custom">Custom...</option>
+          `;
+          ui.presetSelect.innerHTML = `
+            <option value="core_seed">Amoeba Bloom Core</option>
+            <option value="octahedron">Pseudopod Star</option>
+            <option value="bays_glider">Twin Amoeba Collision</option>
+            <option value="random">3D Random Soup</option>
+          `;
+          ui.ruleInput.value = Engine3D.getRule();
+        }
+      }
+
+      function switchDimension(dim) {
+        if (dimensionMode === dim) return;
+        setPlaying(false);
+        dimensionMode = dim;
+
+        ui.mode2DBtn.classList.toggle('active', dim === '2D');
+        ui.mode3DBtn.classList.toggle('active', dim === '3D');
+
+        canvas2D.classList.toggle('hidden', dim !== '2D');
+        canvas3D.classList.toggle('hidden', dim !== '3D');
+        ui.crosshair.classList.toggle('hidden', dim !== '3D');
+
+        document.querySelectorAll('.mode-2d-only').forEach(el => el.classList.toggle('hidden', dim !== '2D'));
+        document.querySelectorAll('.mode-3d-only').forEach(el => el.classList.toggle('hidden', dim !== '3D'));
+
+        populateDropdownsForDimension(dim);
+
+        if (dim === '2D') {
+          if (document.pointerLockElement) document.exitPointerLock();
+          ui.mobile3DControls.classList.add('hidden');
+          ui.helperHint.textContent = 'Tools: Draw (paint tiles) | Pan (move view)';
+          Engine2D.resizeCanvas();
+          Engine2D.updateBadge();
+          Engine2D.updateTelemetry();
+        } else {
+          ui.helperHint.textContent = 'Spectator (Pause to edit): WASD Move · Space/Shift/R/F Fly Up/Down · L-Click Mine · R-Click Place · E Toggle Voxel at Pos';
+          Engine3D.resizeCanvas();
+          Engine3D.syncTouchControlsVisibility();
+          Engine3D.updateBadge();
+          Engine3D.updateTelemetry();
+        }
+      }
+
+      ui.mode2DBtn.onclick = () => switchDimension('2D');
+      ui.mode3DBtn.onclick = () => switchDimension('3D');
+
+      // Playback & Engine Buttons
+      ui.playPauseBtn.onclick = () => setPlaying(!isPlaying);
+      document.getElementById('stepBtn').onclick = () => {
+        setPlaying(false);
+        dimensionMode === '2D' ? Engine2D.step() : Engine3D.step();
+      };
+      document.getElementById('randomBtn').onclick = () => {
+        dimensionMode === '2D' ? Engine2D.randomize() : Engine3D.randomize();
+        showToast(`${dimensionMode} Grid Randomized`);
+      };
+      document.getElementById('clearBtn').onclick = () => {
+        dimensionMode === '2D' ? Engine2D.clear() : Engine3D.clear();
+        showToast(`${dimensionMode} Grid Cleared`);
+      };
+      document.getElementById('speedSlider').oninput = (e) => {
+        generationsPerSecond = parseInt(e.target.value, 10);
+        document.getElementById('speedValue').textContent = `${generationsPerSecond} gen/s`;
+      };
+
+      // Camera Zoom & Reset
+      document.getElementById('zoomInBtn').onclick = () => Engine2D.zoomIn();
+      document.getElementById('zoomOutBtn').onclick = () => Engine2D.zoomOut();
+      document.getElementById('resetViewBtn').onclick = () => {
+        if (dimensionMode === '2D') Engine2D.centerAndFitGrid();
+        else Engine3D.resetCamera();
+      };
+
+      // Rules & Presets
+      document.getElementById('applyRuleBtn').onclick = () => {
+        dimensionMode === '2D' ? Engine2D.applyRule(ui.ruleInput.value) : Engine3D.applyRule(ui.ruleInput.value);
+      };
+      ui.ruleSelect.onchange = (e) => {
+        if (e.target.value === 'custom') return;
+        dimensionMode === '2D' ? Engine2D.applyRule(e.target.value) : Engine3D.applyRule(e.target.value);
+      };
+      ui.presetSelect.onchange = (e) => {
+        const val = e.target.value;
+        dimensionMode === '2D' ? Engine2D.loadPreset(val) : Engine3D.loadPreset(val);
+        showToast(`Loaded: ${e.target.options[e.target.selectedIndex].text}`);
+      };
+
+      // Settings Modal (Supports 2D & 3D Dimensions)
+      const modal = document.getElementById('settingsModal');
+      const cfgCols = document.getElementById('cfgCols');
+      const cfgRows = document.getElementById('cfgRows');
+      const cfgDepth = document.getElementById('cfgDepth');
+      const cfgDepthRow = document.getElementById('cfgDepthRow');
+      const cfgDensity = document.getElementById('cfgDensity');
+
+      document.getElementById('settingsBtn').onclick = () => {
+        const cfg = dimensionMode === '2D' ? Engine2D.getConfig() : Engine3D.getConfig();
+        cfgCols.value = cfg.cols;
+        cfgRows.value = cfg.rows;
+        cfgDepth.value = cfg.depth;
+        cfgDensity.value = cfg.density;
+        cfgDepthRow.classList.toggle('hidden', dimensionMode !== '3D');
+        document.getElementById('modalHeader').textContent = `${dimensionMode} Grid & Engine Settings`;
+        modal.classList.add('active');
+      };
+
+      document.getElementById('cancelSettingsBtn').onclick = () => modal.classList.remove('active');
+      document.getElementById('applySettingsBtn').onclick = () => {
+        const c = parseInt(cfgCols.value, 10);
+        const r = parseInt(cfgRows.value, 10);
+        const z = parseInt(cfgDepth.value, 10);
+        const d = Math.max(0.01, Math.min(0.99, parseInt(cfgDensity.value, 10) / 100));
+
+        if (dimensionMode === '2D' && c >= 10 && r >= 10) {
+          Engine2D.resizeGrid(c, r, d);
+          showToast(`2D Grid resized to ${c}×${r}`);
+        } else if (dimensionMode === '3D' && c >= 6 && r >= 6 && z >= 6) {
+          const cx = Math.min(64, c), cy = Math.min(64, r), cz = Math.min(64, z);
+          Engine3D.resizeGrid(cx, cy, cz, d);
+          showToast(`3D Grid resized to ${cx}×${cy}×${cz}`);
+        }
+        modal.classList.remove('active');
+      };
+
+      // Keyboard Shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT') return;
+        Engine3D.setKey(e.code, true);
+
+        if (dimensionMode === '2D' && e.code === 'Space') {
+          Engine2D.setSpace(true);
+        } else if (e.code === 'KeyP') {
+          setPlaying(!isPlaying);
+        } else if (e.code === 'KeyN' || (dimensionMode === '2D' && e.code === 'ArrowRight')) {
+          setPlaying(false);
+          dimensionMode === '2D' ? Engine2D.step() : Engine3D.step();
+        } else if (dimensionMode === '3D' && e.code === 'KeyE') {
+          Engine3D.toggleBlockAtPlayerPosition();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        Engine3D.setKey(e.code, false);
+        if (dimensionMode === '2D' && e.code === 'Space') {
+          Engine2D.setSpace(false);
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        Engine2D.resizeCanvas();
+        Engine3D.resizeCanvas();
+      });
+
+      canvas2D.addEventListener('contextmenu', (e) => e.preventDefault());
+      canvas3D.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      // Main Animation Loop
+      let lastFrameTime = performance.now();
+      function mainLoop(ts) {
+        const dt = Math.min(0.1, (ts - lastFrameTime) / 1000);
+        lastFrameTime = ts;
+
+        if (isPlaying && ts - lastStepTimestamp >= 1000 / generationsPerSecond) {
+          dimensionMode === '2D' ? Engine2D.step() : Engine3D.step();
+          lastStepTimestamp = ts;
+        }
+
+        if (dimensionMode === '2D') {
+          Engine2D.render();
+        } else {
+          Engine3D.render(dt);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      window.onload = () => {
+        populateDropdownsForDimension('2D');
+        Engine2D.resizeCanvas();
+        Engine2D.updateBadge();
+        Engine2D.loadPreset('gosper');
+        Engine2D.centerAndFitGrid();
+
+        // Pre-seed 3D world with Crystal Core Seed for Amoeba 3D (B6/S567)
+        Engine3D.loadPreset('core_seed');
+
+        requestAnimationFrame(mainLoop);
+      };
+    })();
+  </script>
+</body>
+</html>
